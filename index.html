@@ -228,7 +228,7 @@ body.fs .box{position:absolute;left:3%;right:3%;bottom:3%;margin:0;background:rg
   <label class="fld">음량<input id="sVol" type="range" min="0" max="100" step="5"></label>
   <div class="fld" id="sStore" hidden>기기 저장 공간 <span class="mut" id="sSize"></span><button class="btn" id="sClear" type="button">저장한 데이터 모두 지우기</button></div>
   <p class="mut" style="font-size:14px;margin:0">키보드: 스페이스·엔터·→ 다음, ← 이전, L 대사 기록. 진행 위치와 설정은 이 브라우저에만 저장돼요.</p>
-  <p class="mut" style="font-size:13px;margin:10px 0 0">리더 버전 2.6</p>
+  <p class="mut" style="font-size:13px;margin:10px 0 0">리더 버전 2.7</p>
 </div><div class="ft"><button class="btn pri" id="setClose">저장하고 닫기</button></div></div></div>
 
 <script>
@@ -613,6 +613,19 @@ async function showMovie(p,fwd){
   if(fwd)mov.play().catch(()=>{mplay.hidden=false});else mplay.hidden=false;
 }
 mplay.onclick=e=>{e.stopPropagation();mplay.hidden=true;mov.play().catch(()=>{mplay.hidden=false})};
+/* 화면을 끄거나 다른 앱으로 가면 모든 소리·영상을 멈추고, 돌아오면 배경음악만 다시 */
+function pauseAll(){
+  au.pause();curBgm=null;try{vo.pause()}catch(e){}
+  if(!mov.hidden&&!mov.paused){mov.pause();mplay.hidden=false}
+  try{if(navigator.mediaSession)navigator.mediaSession.playbackState='paused'}catch(e){}
+}
+window.appPauseAll=pauseAll;
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){pauseAll();return}
+  const p=pages[pos];if(p&&!$('#rd').hidden&&!p.movie)playBgm(p.bgm);
+});
+addEventListener('pagehide',pauseAll);
+addEventListener('freeze',pauseAll);
 const clearFx=el=>{for(const c of [...el.classList])if(c.startsWith('fx-'))el.classList.remove(c)};
 function runFx(p,fwd){
   const box=$('#chars'),fx=fwd&&p.fx?p.fx:[],mv={};
