@@ -112,13 +112,16 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}
 @supports (width:1cqw){#lay{inset:auto;left:50%;top:50%;width:max(100cqw,177.78cqh);height:max(56.25cqw,100cqh);transform:translate(-50%,-50%)}}
 #lay .bg{position:absolute;left:50%;top:50%;height:108.68%;width:auto;max-width:none;transform:translate(-50%,-50%)}
 #chars{position:absolute;inset:0}
-.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;opacity:0;transition:opacity .25s}
+.stage video.on{opacity:1}
+#mblack{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .35s;pointer-events:none}
+.stage.movie #mblack{opacity:1}
 #vn.mv .box{display:none!important}
 .mload{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--mut);font-size:14px;pointer-events:none}
 .mplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-height:52px;padding:0 26px;border-radius:26px;border:1px solid var(--ac);background:rgba(7,11,19,.85);font-size:17px}
 .ch{position:absolute;transform-origin:50% 30%;transition:filter .3s}
 .ch .fig,.ch .face{position:absolute;left:0;top:0;overflow:hidden}
-.ch img{position:absolute;left:0;top:0;max-width:none;display:block}
+.ch img,.ch canvas{position:absolute;left:0;top:0;max-width:none;display:block}
 .ch.dim{filter:brightness(.5)}.ch.sil{filter:brightness(0)}
 .ch.eqc{border-radius:8px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.5)}
 #lay.sepia{filter:sepia(.75)}
@@ -189,7 +192,8 @@ body.fs .box{position:absolute;left:3%;right:3%;bottom:3%;margin:0;background:rg
   <div id="vn">
     <div class="stage" id="stage">
       <div id="lay"><img class="bg" id="bg" alt=""><div id="chars"></div></div>
-      <video id="mov" playsinline preload="auto" hidden></video>
+      <div id="mblack"></div>
+      <video id="mov" playsinline preload="auto" disablepictureinpicture hidden></video>
       <button id="mplay" class="mplay" hidden>▶ 영상 재생</button>
       <div id="mload" class="mload" hidden>영상 불러오는 중…</div>
       <div class="choices" id="choices" hidden></div>
@@ -224,6 +228,7 @@ body.fs .box{position:absolute;left:3%;right:3%;bottom:3%;margin:0;background:rg
   <label class="fld">음량<input id="sVol" type="range" min="0" max="100" step="5"></label>
   <div class="fld" id="sStore" hidden>기기 저장 공간 <span class="mut" id="sSize"></span><button class="btn" id="sClear" type="button">저장한 데이터 모두 지우기</button></div>
   <p class="mut" style="font-size:14px;margin:0">키보드: 스페이스·엔터·→ 다음, ← 이전, L 대사 기록. 진행 위치와 설정은 이 브라우저에만 저장돼요.</p>
+  <p class="mut" style="font-size:13px;margin:10px 0 0">리더 버전 2.6</p>
 </div><div class="ft"><button class="btn pri" id="setClose">저장하고 닫기</button></div></div></div>
 
 <script>
@@ -488,23 +493,29 @@ function layoutChar(el,c,s,p,slot,n){
   el.style.transform=`scale(${c.scale||1})`;
   if(c.img||c.eq){
     const nw=bi.naturalWidth||(c.eq?512:1024),nh=bi.naturalHeight||(c.eq?724:576),w=(c.eq?300:nw)*s,h=(c.eq?300*nh/nw:nh)*s;
-    el.classList.toggle('eqc',!!c.eq);
+    el.classList.toggle('eqc',!!c.eq);bi.style.display='block';fig.querySelector('canvas').style.display='none';
     Object.assign(el.style,{width:w+'px',height:h+'px',left:((512+(c.x||0))*s-w/2)+'px',top:(c.eq?(60-(c.y||0))*s:(288-(c.y||0))*s-h/2)+'px'});
     Object.assign(fig.style,{width:w+'px',height:h+'px'});bi.style.width=w+'px';face.hidden=true;return;
   }
   const o=figInfo(c.id),sc=o.sc,fw=o.w,fh=o.h,W=fw*s,H=fh*s;
   const offX=sc?sc.offsetX||0:0,offY=sc?sc.offsetY||0:0;
   Object.assign(el.style,{width:W+'px',height:H+'px',left:(((1024-fw)/2+offX+(c.x||0))*s)+'px',top:((-offY-(c.y||0))*s)+'px'});
-  Object.assign(fig.style,{width:W+'px',height:H+'px'});bi.style.width=W+'px';
+  Object.assign(fig.style,{width:W+'px',height:H+'px'});face.hidden=true;
+  /* 몸과 표정을 원본 해상도 캔버스에 한 장으로 합친 뒤 통째로 확대 — 이음새가 생기지 않음 */
+  const cv=fig.querySelector('canvas');bi.style.display='none';cv.style.display='block';
+  cv.style.width=W+'px';cv.style.height=H+'px';
+  const nh=bi.naturalHeight,key=[c.face,fw,fh,o.ready?1:0,bi.naturalWidth,nh].join('|');
+  if(!bi.naturalWidth||cv.dataset.k===key)return;
+  let g=null;try{g=cv.getContext('2d')}catch(e){}
+  if(!g){bi.style.display='block';bi.style.width=W+'px';cv.style.display='none';return}
+  cv.dataset.k=key;cv.width=fw;cv.height=fh;g.clearRect(0,0,fw,fh);
+  const bh=Math.min(fh,nh);g.drawImage(bi,0,0,Math.min(fw,bi.naturalWidth),bh,0,0,Math.min(fw,bi.naturalWidth),bh);
   if(c.face>0&&sc){
     const ex=sc.extendData||{},fw2=ex.faceSizeRect?ex.faceSizeRect[0]:(ex.faceSize||256),fh2=ex.faceSizeRect?ex.faceSizeRect[1]:(ex.faceSize||256);
     const f=c.face-1,per=Math.max(1,Math.floor(1024/fw2)),col=f%per,row=Math.floor(f/per),pg=Math.floor(row/per),rip=row%per;
     const ox=col*fw2,oy=(fh2===256&&fh===1024)?1024-256+256*row:fh+1024*pg+rip*fh2;
-    face.hidden=false;
-    Object.assign(face.style,{left:sc.faceX*s+'px',top:sc.faceY*s+'px',width:fw2*s+'px',height:fh2*s+'px'});
-    Object.assign(fi.style,{width:W+'px',left:(-ox*s)+'px',top:(-oy*s)+'px'});
-    if(!fi.src&&bi.src)fi.src=bi.currentSrc||bi.src;
-  }else face.hidden=true;
+    if(ox+fw2<=bi.naturalWidth&&oy+fh2<=nh)g.drawImage(bi,ox,oy,fw2,fh2,sc.faceX,sc.faceY,fw2,fh2);
+  }
 }
 function drawChars(p,mv){
   if(!p)return;
@@ -515,7 +526,7 @@ function drawChars(p,mv){
     if(!el||el.dataset.k!==key){
       if(el)el.remove();
       el=document.createElement('div');el.className='ch';el.dataset.s=slot;el.dataset.k=key;
-      el.innerHTML='<div class="fig"><img alt=""></div><div class="face" hidden><img alt=""></div>';box.appendChild(el);
+      el.innerHTML='<div class="fig"><img alt=""><canvas></canvas></div><div class="face" hidden><img alt=""></div>';box.appendChild(el);
       const bi=el.querySelector('.fig img'),fi=el.querySelector('.face img');bi.alt=c.name||'';
       bi.onload=()=>{fi.src=bi.currentSrc||bi.src;if(pages[pos])drawChars(pages[pos])};
       tryImg(bi,c.img?U.im(c.img):c.eq?U.eq(c.eq):U.ch(c.id));
@@ -570,20 +581,25 @@ function setText(spk,html,instant){
   if(S.auto&&p&&!p.choice&&!p.fin&&!p.movie)autoT=setTimeout(next,n*sp+1200+Math.min(3000,t.textContent.length*35));
 }
 const mov=$('#mov'),mplay=$('#mplay');let movUrl=null;
+mov.poster='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+let mloadT=0;
 function stopMovie(){
+  clearTimeout(mloadT);$('#stage').classList.remove('movie');mov.classList.remove('on');
   $('#vn').classList.remove('mv');$('#mload').hidden=true;
   if(mov.hidden&&!movUrl)return;
   mov.pause();mov.hidden=true;mplay.hidden=true;mov.removeAttribute('src');try{mov.load()}catch(e){}
   if(movUrl){URL.revokeObjectURL(movUrl);movUrl=null}
 }
 async function showMovie(p,fwd){
-  stopMovie();mov.hidden=false;$('#vn').classList.add('mv');
-  const fail=()=>{mov.hidden=true;$('#mload').hidden=true;$('#vn').classList.remove('mv');setText('','<span class="mut">— 영상을 불러오지 못했어요. 눌러서 계속 —</span>',true)};
+  stopMovie();mov.hidden=false;$('#vn').classList.add('mv');$('#stage').classList.add('movie');
+  const fail=()=>{clearTimeout(mloadT);mov.hidden=true;$('#mload').hidden=true;$('#vn').classList.remove('mv');$('#stage').classList.remove('movie');setText('','<span class="mut">— 영상을 불러오지 못했어요. 눌러서 계속 —</span>',true)};
   if(!p.bgmKeep){au.pause();curBgm=null}
   mov.muted=!S.sound;mov.volume=S.vol/100;
   mov.onended=()=>{if(pages[pos]===p)next()};
   const urls=U.mv(p.movie);
-  setText('','',true);$('#mload').hidden=false;
+  setText('','',true);
+  /* 암전 → 영상이 실제로 재생되는 순간 표시. 오래 걸릴 때만 1.5초 뒤 안내 */
+  mloadT=setTimeout(()=>{if(pages[pos]===p&&!mov.classList.contains('on')&&mplay.hidden)$('#mload').hidden=false},1500);
   if(CAN()){
     let s=null;for(const u of urls){try{const r=await fetch(u);if(r.ok){s=URL.createObjectURL(await r.blob());break}}catch(e){}}
     if(pages[pos]!==p){if(s)URL.revokeObjectURL(s);return}
@@ -593,7 +609,7 @@ async function showMovie(p,fwd){
     let k=0;mov.onerror=()=>{if(++k<urls.length)mov.src=urls[k];else fail()};
     mov.src=urls[0];
   }
-  mov.onplaying=()=>{$('#mload').hidden=true};mov.onloadeddata=()=>{$('#mload').hidden=true};
+  mov.onplaying=()=>{clearTimeout(mloadT);$('#mload').hidden=true;mov.classList.add('on')};
   if(fwd)mov.play().catch(()=>{mplay.hidden=false});else mplay.hidden=false;
 }
 mplay.onclick=e=>{e.stopPropagation();mplay.hidden=true;mov.play().catch(()=>{mplay.hidden=false})};

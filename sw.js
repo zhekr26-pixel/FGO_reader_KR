@@ -2,7 +2,7 @@
    - 앱 화면(index.html 등): 네트워크 우선, 끊기면 저장본
    - static.atlasacademy.io, fonts.gstatic.com: 저장본 우선 (대본·그림·소리·영상)
    - api.atlasacademy.io, fonts.googleapis.com: 네트워크 우선, 끊기면 저장본 */
-const SHELL = 'shell-v1';
+const SHELL = 'shell-v2';
 const ATLAS = 'atlas';
 const SHELL_FILES = ['./', './index.html', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 const CACHE_FIRST = new Set(['static.atlasacademy.io', 'fonts.gstatic.com']);
@@ -28,13 +28,14 @@ self.addEventListener('fetch', e => {
   if (url.origin === self.location.origin) {
     if (req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html')) {
       e.respondWith(
-        fetch(req).then(r => {
+        fetch(new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' })).then(r => {
           if (r.ok) { const copy = r.clone(); caches.open(SHELL).then(c => c.put('./index.html', copy)); }
           return r;
         }).catch(() => caches.match('./index.html'))
       );
     } else {
-      e.respondWith(caches.match(req, { ignoreSearch: true }).then(r => r || fetch(req)));
+      // sw.js·manifest·아이콘도 HTTP 캐시를 건너뛰고 확인, 끊기면 저장본
+      e.respondWith(fetch(new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' })).catch(() => caches.match(req, { ignoreSearch: true })));
     }
     return;
   }
